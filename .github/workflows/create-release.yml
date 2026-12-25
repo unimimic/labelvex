@@ -1,0 +1,210 @@
+name: 'Build and Release'
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Run packaging build without publishing a GitHub Release'
+        type: boolean
+        default: true
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  preflight:
+    name: Release Preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      is_prerelease: ${{ steps.meta.outputs.is_prerelease }}
+      release_tag: ${{ steps.meta.outputs.release_tag }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: '.node-version'
+          cache: 'pnpm'
+
+      - name: Verify tag matches package.json version
+        id: meta
+        shell: bash
+        run: |
+          PKG_VERSION="$(node -p 'require("./package.json").version')"
+          EXPECTED_TAG="v${PKG_VERSION}"
+          if [[ "${GITHUB_EVENT_NAME}" == "push" ]]; then
+            if [[ "${GITHUB_REF_NAME}" != "${EXPECTED_TAG}" ]]; then
+              echo "::error::Git tag (${GITHUB_REF_NAME}) does not match package.json version (${EXPECTED_TAG})."
+              exit 1
+            fi
+            RELEASE_TAG="${GITHUB_REF_NAME}"
+          else
+            RELEASE_TAG="${EXPECTED_TAG}"
+          fi
+          IS_PRERELEASE="false"
+          if [[ "${RELEASE_TAG}" == *-* ]]; then
+            IS_PRERELEASE="true"
+          fi
+          echo "release_tag=${RELEASE_TAG}" >> "${GITHUB_OUTPUT}"
+          echo "is_prerelease=${IS_PRERELEASE}" >> "${GITHUB_OUTPUT}"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Verify quality gates
+        run: pnpm run lint && pnpm run format:check && pnpm run typecheck && pnpm test
+
+  build:
+    name: Package (${{ matrix.os }})
+    needs: preflight
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: '.node-version'
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Platform unit tests
+        if: matrix.os != 'ubuntu-latest'
+        run: pnpm test
+
+      - name: Build Linux
+        if: matrix.os == 'ubuntu-latest'
+        run: pnpm run build:linux
+
+      - name: Build macOS (arm64 + x64)
+        if: matrix.os == 'macos-latest'
+        env:
+          CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: pnpm run build:mac
+
+      - name: Build Windows
+        if: matrix.os == 'windows-latest'
+        env:
+          CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+        run: pnpm run build:win
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: dist-${{ matrix.os }}
+          if-no-files-found: error
+          path: |
+            dist/*.exe
+            dist/*.zip
+            dist/*.dmg
+            dist/*.AppImage
+            dist/*.deb
+            dist/*.yml
+            dist/*.blockmap
+            !dist/*builder-debug.yml
+
+  create-release:
+    name: Publish GitHub Release
+    needs: [preflight, build]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout source history for release notes
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+
+      - name: Download build artifacts
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: dist-*
+          merge-multiple: true
+          path: release-artifacts
+
+      - name: Generate SHA256SUMS.txt
+        shell: bash
+        run: |
+          cd release-artifacts
+          LC_ALL=C find . -maxdepth 1 -type f ! -name 'SHA256SUMS.txt' -printf '%f\n' \
+            | sort \
+            | xargs -d '\n' sha256sum -- > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Generate release notes from source repo
+        shell: bash
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          VERSION="${TAG#v}"
+          CHANGELOG_SECTION=""
+          if [[ -f CHANGELOG.md ]]; then
+            CHANGELOG_SECTION="$(awk -v ver="${VERSION}" '
+              $0 ~ "^## \\[" ver "\\]" { found=1; next }
+              /^## \[/ && found { exit }
+              found { print }
+            ' CHANGELOG.md)"
+          fi
+          {
+            echo "## LabelVex ${TAG}"
+            echo ""
+            if [[ -n "${CHANGELOG_SECTION//[[:space:]]/}" ]]; then
+              echo "${CHANGELOG_SECTION}"
+            else
+              PREV_TAG="$(git describe --tags --abbrev=0 "${TAG}^" 2>/dev/null || true)"
+              if [[ -n "${PREV_TAG}" ]]; then
+                echo "### Changes since ${PREV_TAG}"
+                git log "${PREV_TAG}..${TAG}" --pretty=format:'- %s (%h)'
+              else
+                echo "### Changes"
+                git log "${TAG}" -n 20 --pretty=format:'- %s (%h)'
+              fi
+            fi
+            echo ""
+            echo ""
+            echo "### Checksum Verification"
+            echo 'Verify downloaded installers against `SHA256SUMS.txt` attached to this release.'
+          } > release-notes.md
+          cat release-notes.md
+
+      - name: Create Release
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2.6.2
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          tag_name: ${{ needs.preflight.outputs.release_tag }}
+          name: LabelVex ${{ needs.preflight.outputs.release_tag }}
+          body_path: release-notes.md
+          prerelease: ${{ needs.preflight.outputs.is_prerelease == 'true' }}
+          fail_on_unmatched_files: true
+          files: |
+            release-artifacts/*

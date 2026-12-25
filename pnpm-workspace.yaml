@@ -1,0 +1,12 @@
+# Use hoisted node_modules so electron-builder resolves dependencies cleanly
+nodeLinker: hoisted
+
+# Explicitly allow only trusted binary build scripts (blocks untrusted transitive postinstall scripts)
+allowBuilds:
+  electron: true
+  electron-winstaller: false
+
+# Patch transitive CVE vulnerabilities within compatible major versions
+overrides:
+  nanoid: '>=3.3.8 <4.0.0'
+  semver: '>=7.8.6'

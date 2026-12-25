@@ -1,0 +1,66 @@
+appId: com.labelvex.app
+productName: LabelVex
+directories:
+  buildResources: build
+files:
+  - '!**/.vscode/*'
+  - '!**/.husky/*'
+  - '!src/*'
+  - '!tests/*'
+  - '!scripts/*'
+  - '!design/*'
+  - '!coverage/*'
+  - '!electron.vite.config.{js,ts,mjs,cjs}'
+  - '!vitest.config.{js,ts,mjs,mts,cjs}'
+  - '!{eslint.config.mjs,postcss.config.js,components.json,.prettierignore,.prettierrc.yaml,.node-version,dev-app-update.yml,CHANGELOG.md,README.md,README.*.md}'
+  - '!{.env,.env.*,.npmrc,package-lock.json,yarn.lock,pnpm-lock.yaml,pnpm-workspace.yaml}'
+  - '!{tsconfig.json,tsconfig.node.json,tsconfig.web.json,tsconfig.test.json}'
+asarUnpack:
+  - resources/**
+win:
+  executableName: labelvex
+  target:
+    - target: nsis
+      arch:
+        - x64
+nsis:
+  artifactName: ${name}-${version}-${arch}-setup.${ext}
+  shortcutName: ${productName}
+  uninstallDisplayName: ${productName}
+  createDesktopShortcut: always
+mac:
+  entitlementsInherit: build/entitlements.mac.plist
+  artifactName: ${name}-${version}-${arch}.${ext}
+  target:
+    - target: dmg
+      arch:
+        - arm64
+        - x64
+    - target: zip
+      arch:
+        - arm64
+        - x64
+  extendInfo:
+    - NSDocumentsFolderUsageDescription: Application requests access to the user's Documents folder.
+    - NSDownloadsFolderUsageDescription: Application requests access to the user's Downloads folder.
+  notarize: false
+linux:
+  target:
+    - target: AppImage
+      arch:
+        - x64
+    - target: deb
+      arch:
+        - x64
+  maintainer: unimimic@users.noreply.github.com
+  category: Utility
+appImage:
+  artifactName: ${name}-${version}-${arch}.${ext}
+deb:
+  artifactName: ${name}-${version}-${arch}.${ext}
+npmRebuild: false
+publish:
+  provider: github
+  owner: unimimic
+  repo: labelvex
+  releaseType: release
