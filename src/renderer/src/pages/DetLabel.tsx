@@ -74,7 +74,8 @@ function DetLabel(): JSX.Element {
     handleFitCanvas,
     handleRelabelAnnotation,
     handleDeleteAnnotation,
-    handleSelectFileStable
+    handleSelectFileStable,
+    handleReachListEnd
   } = useAnnotationDocument({
     visibleFiles: filteredFiles,
     selectedFilePath,
@@ -276,6 +277,7 @@ function DetLabel(): JSX.Element {
                       onSelectFile={handleSelectFileStable}
                       onAssignTargetDir={handleAssignTargetDir}
                       onClearTargetDir={handleClearTargetDir}
+                      onReachListEnd={handleReachListEnd}
                       files={filteredFiles}
                       colorMap={targetDirColorMap}
                     />

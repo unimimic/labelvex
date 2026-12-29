@@ -155,6 +155,8 @@ function createMockApi(overrides?: Partial<WindowApi>): WindowApi {
     })),
     getSaveSetting: vi.fn(async () => ['scratch', 'dent']),
     saveSetting: vi.fn(async () => ({ ok: true })),
+    getAppPreferences: vi.fn(async () => ({ autoSaveEmptyLabel: false })),
+    saveAppPreferences: vi.fn(async () => ({ ok: true })),
     exportDataset: vi.fn(async () => ({ success: true })),
     cancelExport: vi.fn(async () => ({ canceled: false })),
     onExportProgress: vi.fn(() => () => undefined),
@@ -247,6 +249,7 @@ describe('AnalysisPage Annotation Health Check UI', () => {
           maxAspectRatio: 15,
           duplicateIouThreshold: 0.9,
           expectedShapeType: '',
+          ignoreEmptyLabelFiles: true,
           allowedLabels: ['scratch', 'dent']
         }
       })

@@ -16,6 +16,7 @@ registerMediaProtocolPrivileges()
 
 interface MySettingsSchema {
   labels: string[]
+  autoSaveEmptyLabel: boolean
 }
 
 const schema: Schema<MySettingsSchema> = {
@@ -25,6 +26,10 @@ const schema: Schema<MySettingsSchema> = {
     items: {
       type: 'string'
     }
+  },
+  autoSaveEmptyLabel: {
+    type: 'boolean',
+    default: false
   }
 }
 
@@ -49,6 +54,14 @@ app.on('before-quit', () => {
 registerIpcHandlers({
   getSavedLabels: () => store.get('labels'),
   saveLabels: (labels) => store.set('labels', labels),
+  getAppPreferences: () => ({
+    autoSaveEmptyLabel: Boolean(store.get('autoSaveEmptyLabel'))
+  }),
+  saveAppPreferences: (prefs) => {
+    if (typeof prefs.autoSaveEmptyLabel === 'boolean') {
+      store.set('autoSaveEmptyLabel', prefs.autoSaveEmptyLabel)
+    }
+  },
   onAppCloseReady: (win) => {
     if (pendingCloseWindows.has(win)) {
       readyToCloseWindows.add(win)

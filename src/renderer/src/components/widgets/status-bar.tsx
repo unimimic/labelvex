@@ -1,3 +1,4 @@
+import { toggleAutoSaveEmptyLabel } from '@renderer/features/settings/settingsSlice'
 import { reopenUpdateBanner } from '@renderer/features/update/updateSlice'
 import { selectFilteredWorkspaceFiles } from '@renderer/features/workspace/workspaceSlice'
 import { getLabelColor } from '@renderer/lib/labelColors'
@@ -25,6 +26,7 @@ function StatusBarInner(): JSX.Element {
   const visibleFiles = useAppSelector(selectFilteredWorkspaceFiles)
   const selectedFilePath = useAppSelector((state) => state.workspace.selectedFilePath)
   const activeLabel = useAppSelector((state) => state.settings.activeLabel)
+  const autoSaveEmptyLabel = useAppSelector((state) => state.settings.autoSaveEmptyLabel)
   const { zoomPercent, imageSize, saveStatus } = useAppSelector((state) => state.canvasUi)
   const annotationCount = useAppSelector((state) => state.path.PathItem.length)
   const updateState = useAppSelector((state) => state.update.update)
@@ -77,6 +79,17 @@ function StatusBarInner(): JSX.Element {
           <span className={`flex-none font-medium ${saveDisplay.className}`}>
             {saveDisplay.text}
           </span>
+        )}
+
+        {autoSaveEmptyLabel && (
+          <button
+            type="button"
+            onClick={() => dispatch(toggleAutoSaveEmptyLabel())}
+            title="切圖時自動為未標註正常影像存為空標註檔（點擊關閉）"
+            className="flex-none rounded px-1.5 py-0.5 text-[10px] font-semibold bg-emerald-600/90 text-white hover:bg-emerald-500 transition-colors"
+          >
+            自動存空標註 ON
+          </button>
         )}
       </div>
 

@@ -4,6 +4,7 @@ import type {
   AnalysisDrilldownRequest,
   AnalysisDrilldownResponse,
   AnnotationHealthReport,
+  AppPreferences,
   AppUpdateState,
   CopyImagesResponse,
   ExportDatasetRequest,
@@ -52,6 +53,8 @@ import type { ExportProgress } from './workers/exportWorker'
 export interface IpcHandlerDeps {
   getSavedLabels: () => string[]
   saveLabels: (labels: string[]) => void
+  getAppPreferences?: () => AppPreferences
+  saveAppPreferences?: (preferences: Partial<AppPreferences>) => void
   onAppCloseReady: (win: BrowserWindow) => void
 }
 
@@ -88,6 +91,34 @@ export function registerIpcHandlers(deps: IpcHandlerDeps): void {
             )
           : []
         deps.saveLabels(sanitized)
+        return { ok: true }
+      } catch (error) {
+        return {
+          ok: false,
+          error: error instanceof Error ? error.message : String(error)
+        }
+      }
+    }
+  )
+
+  ipcMain.handle(IPC_INVOKE_CHANNELS.GET_APP_PREFERENCES, (): AppPreferences => {
+    const prefs = deps.getAppPreferences?.()
+    return {
+      autoSaveEmptyLabel: Boolean(prefs?.autoSaveEmptyLabel)
+    }
+  })
+
+  ipcMain.handle(
+    IPC_INVOKE_CHANNELS.SAVE_APP_PREFERENCES,
+    (_event, preferences: Partial<AppPreferences>): SaveSettingResult => {
+      try {
+        const sanitized: Partial<AppPreferences> = {}
+        if (preferences && typeof preferences === 'object') {
+          if (typeof preferences.autoSaveEmptyLabel === 'boolean') {
+            sanitized.autoSaveEmptyLabel = preferences.autoSaveEmptyLabel
+          }
+        }
+        deps.saveAppPreferences?.(sanitized)
         return { ok: true }
       } catch (error) {
         return {
@@ -627,12 +658,15 @@ export function registerIpcHandlers(deps: IpcHandlerDeps): void {
         })
 
         if (result.success) {
+          const emptySummary =
+            result.emptyLabelFiles > 0 ? `，含 ${result.emptyLabelFiles} 張無物件正常圖` : ''
           return {
             success: true,
-            message: `成功導出 ${result.processedFiles} 個文件（共 ${result.labelList.length} 個類別）`,
+            message: `成功導出 ${result.processedFiles} 個文件（共 ${result.labelList.length} 個類別${emptySummary}）`,
             labelList: result.labelList,
             labelCount: result.labelList.length,
             processedFiles: result.processedFiles,
+            emptyLabelFiles: result.emptyLabelFiles,
             skippedFiles: result.skippedFiles,
             warnings: result.warnings
           }

@@ -322,12 +322,13 @@ export function shouldPersistLabelDocument(params: {
   isDirty: boolean
   hasExistingJson: boolean
   totalShapes: number
+  allowEmptyNewFile?: boolean
 }): boolean {
   if (!params.isDirty) {
-    return false
+    return Boolean(params.allowEmptyNewFile && !params.hasExistingJson && params.totalShapes === 0)
   }
   if (!params.hasExistingJson && params.totalShapes === 0) {
-    return false
+    return Boolean(params.allowEmptyNewFile)
   }
   return true
 }

@@ -1,6 +1,6 @@
 import { createSelector, createSlice, type PayloadAction } from '@reduxjs/toolkit'
 import type { FileDetailItem, TransferPair } from '@shared/contracts'
-import { compileSafeRegExp, matchesFileFilter } from '../canvas/filterLogic'
+import { compileSafeRegExp, type LabelStatusFilter, matchesFileFilter } from '../canvas/filterLogic'
 import { removeLabel } from '../settings/settingsSlice'
 
 export interface WorkspaceFileItem {
@@ -9,6 +9,7 @@ export interface WorkspaceFileItem {
   classes: string[]
   fileName: string
   targetDirPath: string | null
+  hasLabelFile?: boolean
   corruptedLabel?: boolean
 }
 
@@ -27,6 +28,7 @@ export interface WorkspaceState {
   selectedFilePath: string
   filterByRegExp: string
   filterByLabels: string[]
+  filterByLabelStatus: LabelStatusFilter
   targetDirs: TargetDirItem[]
   selectedTargetDirPath: string
   palette: string[]
@@ -49,20 +51,25 @@ const initialState: WorkspaceState = {
   selectedFilePath: '',
   filterByRegExp: '',
   filterByLabels: [],
+  filterByLabelStatus: 'all',
   targetDirs: [],
   selectedTargetDirPath: '',
   palette: DEFAULT_PALETTE
 }
 
 export function mapFileDetailsToWorkspaceFiles(items: FileDetailItem[]): WorkspaceFileItem[] {
-  return items.map((ele) => ({
-    repath: ele.relativePath,
-    path: ele.fullpath,
-    classes: Array.isArray(ele.classes) ? ele.classes : [],
-    fileName: ele.fileName,
-    targetDirPath: null,
-    corruptedLabel: ele.corruptedLabel
-  }))
+  return items.map((ele) => {
+    const classes = Array.isArray(ele.classes) ? ele.classes : []
+    return {
+      repath: ele.relativePath,
+      path: ele.fullpath,
+      classes,
+      fileName: ele.fileName,
+      targetDirPath: null,
+      hasLabelFile: Boolean(ele.hasLabelFile) || classes.length > 0,
+      corruptedLabel: ele.corruptedLabel
+    }
+  })
 }
 
 function areStringSetsEqual(prev: readonly string[], next: readonly string[]): boolean {
@@ -116,16 +123,30 @@ export const workspaceSlice = createSlice({
     setSelectedFilePath: (state, action: PayloadAction<string>) => {
       state.selectedFilePath = action.payload
     },
-    updateFileClasses: (state, action: PayloadAction<{ path: string; classes: string[] }>) => {
+    updateFileClasses: (
+      state,
+      action: PayloadAction<{ path: string; classes: string[]; hasLabelFile?: boolean }>
+    ) => {
       const target = state.files.find((item) => item.path === action.payload.path)
       if (!target) {
         return
       }
       const nextClasses = Array.from(new Set(action.payload.classes))
-      if (!target.corruptedLabel && areStringSetsEqual(target.classes, nextClasses)) {
+      const nextHasLabelFile =
+        action.payload.hasLabelFile !== undefined
+          ? action.payload.hasLabelFile
+          : nextClasses.length > 0
+            ? true
+            : Boolean(target.hasLabelFile)
+      if (
+        !target.corruptedLabel &&
+        Boolean(target.hasLabelFile) === nextHasLabelFile &&
+        areStringSetsEqual(target.classes, nextClasses)
+      ) {
         return
       }
       target.classes = nextClasses
+      target.hasLabelFile = nextHasLabelFile
       target.corruptedLabel = false
     },
     setFilterByRegExp: (state, action: PayloadAction<string>) => {
@@ -133,9 +154,15 @@ export const workspaceSlice = createSlice({
         state.filterByRegExp = action.payload
       }
     },
+    setFilterByLabelStatus: (state, action: PayloadAction<LabelStatusFilter>) => {
+      if (state.filterByLabelStatus !== action.payload) {
+        state.filterByLabelStatus = action.payload
+      }
+    },
     clearWorkspaceFilters: (state) => {
       state.filterByRegExp = ''
       state.filterByLabels = []
+      state.filterByLabelStatus = 'all'
     },
     toggleFilterLabel: (
       state,
@@ -212,6 +239,7 @@ export const {
   setSelectedFilePath,
   updateFileClasses,
   setFilterByRegExp,
+  setFilterByLabelStatus,
   clearWorkspaceFilters,
   toggleFilterLabel,
   addTargetDirs,
@@ -231,6 +259,8 @@ const selectWorkspaceFilterLabels = (state: WorkspaceSliceRoot): string[] =>
   selectWorkspace(state).filterByLabels
 const selectWorkspaceFilterRegExp = (state: WorkspaceSliceRoot): string =>
   selectWorkspace(state).filterByRegExp
+const selectWorkspaceFilterLabelStatus = (state: WorkspaceSliceRoot): LabelStatusFilter =>
+  selectWorkspace(state).filterByLabelStatus
 
 export const selectTargetDirColorMap = createSelector(
   [selectWorkspaceTargetDirs],
@@ -244,10 +274,15 @@ export const selectTargetDirColorMap = createSelector(
 )
 
 export const selectFilteredWorkspaceFiles = createSelector(
-  [selectWorkspaceFiles, selectWorkspaceFilterLabels, selectWorkspaceFilterRegExp],
-  (files, filterByLabels, filterByRegExp): WorkspaceFileItem[] => {
+  [
+    selectWorkspaceFiles,
+    selectWorkspaceFilterLabels,
+    selectWorkspaceFilterRegExp,
+    selectWorkspaceFilterLabelStatus
+  ],
+  (files, filterByLabels, filterByRegExp, filterByLabelStatus): WorkspaceFileItem[] => {
     const regex = compileSafeRegExp(filterByRegExp)
-    const hasFilter = regex !== null || filterByLabels.length > 0
+    const hasFilter = regex !== null || filterByLabels.length > 0 || filterByLabelStatus !== 'all'
     if (!hasFilter) {
       return files
     }
@@ -255,7 +290,7 @@ export const selectFilteredWorkspaceFiles = createSelector(
     const visible: WorkspaceFileItem[] = []
     for (let i = 0; i < files.length; i++) {
       const file = files[i]
-      if (matchesFileFilter(file, filterByLabels, regex, selectedLabelSet)) {
+      if (matchesFileFilter(file, filterByLabels, regex, selectedLabelSet, filterByLabelStatus)) {
         visible.push(file)
       }
     }

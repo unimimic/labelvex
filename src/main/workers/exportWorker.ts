@@ -22,6 +22,7 @@ export interface ExportProgress {
 
 export interface SplitConversionResult {
   processedFiles: number
+  emptyLabelFiles: number
   skippedFiles: number
   warnings: string[]
 }
@@ -464,7 +465,7 @@ export async function writePreparedSplitToYolo(
 ): Promise<SplitConversionResult> {
   const warnings: string[] = [...plan.warnings]
   if (plan.entries.length === 0 || progressContext?.signal?.aborted) {
-    return { processedFiles: 0, skippedFiles: plan.skippedFiles, warnings }
+    return { processedFiles: 0, emptyLabelFiles: 0, skippedFiles: plan.skippedFiles, warnings }
   }
 
   const labelsDir = path.join(outputDir, 'labels')
@@ -473,6 +474,7 @@ export async function writePreparedSplitToYolo(
   await fsPromises.mkdir(imagesDir, { recursive: true })
 
   let processedFiles = 0
+  let emptyLabelFiles = 0
   let skippedFiles = plan.skippedFiles
   let handledCount = 0
   let lastProgressAt = 0
@@ -505,6 +507,9 @@ export async function writePreparedSplitToYolo(
         fsPromises.writeFile(targetLabelPath, yoloLines.join('\n'), 'utf-8')
       ])
       processedFiles++
+      if (yoloLines.length === 0) {
+        emptyLabelFiles++
+      }
     } catch (error) {
       skippedFiles++
       warnings.push(
@@ -528,7 +533,7 @@ export async function writePreparedSplitToYolo(
     }
   })
 
-  return { processedFiles, skippedFiles, warnings }
+  return { processedFiles, emptyLabelFiles, skippedFiles, warnings }
 }
 
 export async function convertJsonDatasetToYoloDataset(
@@ -543,6 +548,7 @@ export async function convertJsonDatasetToYoloDataset(
   if (!plan || plan.entries.length === 0) {
     return {
       processedFiles: 0,
+      emptyLabelFiles: 0,
       skippedFiles: plan?.skippedFiles ?? 0,
       warnings: plan?.warnings ?? []
     }

@@ -1,15 +1,20 @@
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit'
+import type { AppPreferences } from '@shared/contracts'
 
 export interface SettingsState {
   labelList: string[]
   labelListLoaded: boolean
   activeLabel: string
+  autoSaveEmptyLabel: boolean
+  preferencesLoaded: boolean
 }
 
 const initialState: SettingsState = {
   labelList: [],
   labelListLoaded: false,
-  activeLabel: ''
+  activeLabel: '',
+  autoSaveEmptyLabel: false,
+  preferencesLoaded: false
 }
 
 export const settingsSlice = createSlice({
@@ -29,6 +34,16 @@ export const settingsSlice = createSlice({
       if (!state.activeLabel || !unique.includes(state.activeLabel)) {
         state.activeLabel = unique[0] ?? ''
       }
+    },
+    initAppPreferences: (state, action: PayloadAction<Partial<AppPreferences> | undefined>) => {
+      state.autoSaveEmptyLabel = Boolean(action.payload?.autoSaveEmptyLabel)
+      state.preferencesLoaded = true
+    },
+    setAutoSaveEmptyLabel: (state, action: PayloadAction<boolean>) => {
+      state.autoSaveEmptyLabel = Boolean(action.payload)
+    },
+    toggleAutoSaveEmptyLabel: (state) => {
+      state.autoSaveEmptyLabel = !state.autoSaveEmptyLabel
     },
     addLabel: (state, action: PayloadAction<string>) => {
       const trimmed = typeof action.payload === 'string' ? action.payload.trim() : ''
@@ -57,6 +72,14 @@ export const settingsSlice = createSlice({
   }
 })
 
-export const { initLabelList, addLabel, removeLabel, setActiveLabel } = settingsSlice.actions
+export const {
+  initLabelList,
+  initAppPreferences,
+  setAutoSaveEmptyLabel,
+  toggleAutoSaveEmptyLabel,
+  addLabel,
+  removeLabel,
+  setActiveLabel
+} = settingsSlice.actions
 
 export default settingsSlice.reducer

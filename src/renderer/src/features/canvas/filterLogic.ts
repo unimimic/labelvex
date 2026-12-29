@@ -1,7 +1,28 @@
+export type LabelStatusFilter = 'all' | 'unlabeled' | 'empty' | 'labeled'
+
 export interface FilterableImgFile {
   path: string
   classes: string[]
+  hasLabelFile?: boolean
   show: boolean
+}
+
+export function matchesLabelStatusFilter(
+  file: { classes: readonly string[]; hasLabelFile?: boolean },
+  statusFilter: LabelStatusFilter
+): boolean {
+  if (statusFilter === 'all') {
+    return true
+  }
+  const hasObjects = file.classes.length > 0
+  const hasFile = Boolean(file.hasLabelFile) || hasObjects
+  if (statusFilter === 'labeled') {
+    return hasObjects
+  }
+  if (statusFilter === 'empty') {
+    return hasFile && !hasObjects
+  }
+  return !hasFile && !hasObjects
 }
 
 export function hasMatchingLabel(
@@ -51,30 +72,35 @@ export function compileSafeRegExp(regexpPattern: string): RegExp | null {
 }
 
 export function matchesFileFilter(
-  file: { path: string; classes: readonly string[] },
+  file: { path: string; classes: readonly string[]; hasLabelFile?: boolean },
   selectedLabels: readonly string[],
   regex: RegExp | null,
-  selectedLabelSet?: ReadonlySet<string> | null
+  selectedLabelSet?: ReadonlySet<string> | null,
+  labelStatus: LabelStatusFilter = 'all'
 ): boolean {
   if (regex && !regex.test(file.path)) {
+    return false
+  }
+  if (!matchesLabelStatusFilter(file, labelStatus)) {
     return false
   }
   return hasMatchingLabel(selectedLabels, file.classes, selectedLabelSet)
 }
 
 /**
- * Computes visibility (`show`) using AND intersection of RegExp and selected labels.
+ * Computes visibility (`show`) using AND intersection of RegExp, label status, and selected labels.
  * Invalid regular expressions gracefully fall back to matching all paths without throwing.
  */
 export function applyFileFilters<T extends FilterableImgFile>(
   imgFileInfoList: T[],
   selectedLabels: string[],
-  regexpPattern: string
+  regexpPattern: string,
+  labelStatus: LabelStatusFilter = 'all'
 ): void {
   const regex = compileSafeRegExp(regexpPattern)
   const selectedLabelSet = selectedLabels.length > 1 ? new Set(selectedLabels) : null
   for (const file of imgFileInfoList) {
-    const nextShow = matchesFileFilter(file, selectedLabels, regex, selectedLabelSet)
+    const nextShow = matchesFileFilter(file, selectedLabels, regex, selectedLabelSet, labelStatus)
     if (file.show !== nextShow) {
       file.show = nextShow
     }

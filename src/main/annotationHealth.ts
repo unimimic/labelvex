@@ -22,7 +22,8 @@ export const DEFAULT_HEALTH_CHECK_OPTIONS: Required<Omit<HealthCheckOptions, 'al
   minBoxAreaPx: 16,
   maxAspectRatio: 15,
   duplicateIouThreshold: 0.9,
-  expectedShapeType: 'rectangle'
+  expectedShapeType: 'rectangle',
+  ignoreEmptyLabelFiles: false
 }
 
 export const DEFAULT_MAX_HEALTH_ISSUES = 10000
@@ -346,6 +347,7 @@ function normalizeOptions(raw?: HealthCheckOptions): {
   maxAspectRatio: number
   duplicateIouThreshold: number
   expectedShapeType: string
+  ignoreEmptyLabelFiles: boolean
   allowedLabelSet: Set<string>
 } {
   const minBoxSizePx =
@@ -377,6 +379,7 @@ function normalizeOptions(raw?: HealthCheckOptions): {
     typeof raw?.expectedShapeType === 'string'
       ? raw.expectedShapeType.trim()
       : DEFAULT_HEALTH_CHECK_OPTIONS.expectedShapeType
+  const ignoreEmptyLabelFiles = raw?.ignoreEmptyLabelFiles === true
   const allowedLabelSet = new Set<string>(
     Array.isArray(raw?.allowedLabels)
       ? raw.allowedLabels
@@ -392,6 +395,7 @@ function normalizeOptions(raw?: HealthCheckOptions): {
     maxAspectRatio,
     duplicateIouThreshold,
     expectedShapeType,
+    ignoreEmptyLabelFiles,
     allowedLabelSet
   }
 }
@@ -499,15 +503,17 @@ export async function runAnnotationHealthCheckAsync(
       }
 
       if (doc.shapes.length === 0) {
-        fileIssues.push({
-          ruleId: 'empty_label_file',
-          severity: 'info',
-          relativePath,
-          fileName,
-          imageFullpath: imagePath,
-          labelPath,
-          message: '標註檔存在但 shapes 為空（0 個物件）'
-        })
+        if (!opts.ignoreEmptyLabelFiles) {
+          fileIssues.push({
+            ruleId: 'empty_label_file',
+            severity: 'info',
+            relativePath,
+            fileName,
+            imageFullpath: imagePath,
+            labelPath,
+            message: '標註檔存在但 shapes 為空（0 個物件）'
+          })
+        }
         return { issues: fileIssues, labels: fileLabels, unknownLabels: fileUnknownLabels }
       }
 

@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer } from 'electron'
 import { IPC_EVENT_CHANNELS, IPC_INVOKE_CHANNELS, IPC_SEND_CHANNELS } from '@shared/channels'
 import type {
   AnalysisDrilldownRequest,
+  AppPreferences,
   AppUpdateState,
   ExportDatasetRequest,
   ExportProgressEvent,
@@ -33,6 +34,9 @@ const api: WindowApi = {
     ipcRenderer.invoke(IPC_INVOKE_CHANNELS.MOVE_IMG, payload),
   getSaveSetting: () => ipcRenderer.invoke(IPC_INVOKE_CHANNELS.GET_SAVE_SETTING),
   saveSetting: (labels: string[]) => ipcRenderer.invoke(IPC_INVOKE_CHANNELS.SAVE_SETTING, labels),
+  getAppPreferences: () => ipcRenderer.invoke(IPC_INVOKE_CHANNELS.GET_APP_PREFERENCES),
+  saveAppPreferences: (preferences: Partial<AppPreferences>) =>
+    ipcRenderer.invoke(IPC_INVOKE_CHANNELS.SAVE_APP_PREFERENCES, preferences),
   exportDataset: (options: ExportDatasetRequest) =>
     ipcRenderer.invoke(IPC_INVOKE_CHANNELS.EXPORT_DATASET, options),
   cancelExport: () => ipcRenderer.invoke(IPC_INVOKE_CHANNELS.CANCEL_EXPORT),

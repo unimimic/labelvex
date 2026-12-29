@@ -42,6 +42,7 @@ interface CachedAnalysisFile {
   fileName: string
   segments: string[]
   uniqueClasses: string[]
+  hasLabelFile: boolean
   corruptedLabel: boolean
 }
 
@@ -186,6 +187,7 @@ export async function analyzeDirectoryAsync(
       )
 
       let hasLabel = false
+      let hasLabelFile = false
       let corruptedLabel = false
       let objectCount = 0
       let warning: string | undefined
@@ -196,6 +198,7 @@ export async function analyzeDirectoryAsync(
         const labelResult = await safeReadLabelFile(labelPath)
         if (labelResult.exists) {
           if (labelResult.ok && labelResult.data) {
+            hasLabelFile = true
             for (const shape of labelResult.data.shapes) {
               if (shape && typeof shape.label === 'string' && shape.label.length > 0) {
                 hasLabel = true
@@ -264,6 +267,7 @@ export async function analyzeDirectoryAsync(
           fileName: parsed.base,
           segments,
           uniqueClasses: Array.from(uniqueClasses),
+          hasLabelFile,
           corruptedLabel
         },
         warning
@@ -380,6 +384,7 @@ export async function queryAnalysisDrilldownAsync(
         relativePath: entry.relativePath,
         fileName: entry.fileName,
         classes: entry.uniqueClasses,
+        hasLabelFile: entry.hasLabelFile,
         corruptedLabel: entry.corruptedLabel || undefined
       })
     }

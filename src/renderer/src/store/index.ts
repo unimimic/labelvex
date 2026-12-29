@@ -1,3 +1,4 @@
+import type { AppPreferences } from '@shared/contracts'
 import { combineReducers, configureStore } from '@reduxjs/toolkit'
 import analysisReducer from '../features/analysis/analysisSlice'
 import canvasUiReducer from '../features/canvas/canvasUiSlice'
@@ -24,6 +25,7 @@ export type RootState = ReturnType<typeof rootReducer>
 
 export interface CreateAppStoreOptions {
   persistLabels?: (labels: string[]) => Promise<unknown> | unknown
+  persistPreferences?: (preferences: Partial<AppPreferences>) => Promise<unknown> | unknown
 }
 
 export function createAppStore(options?: CreateAppStoreOptions) {
@@ -36,7 +38,16 @@ export function createAppStore(options?: CreateAppStoreOptions) {
       return undefined
     })
 
-  const listenerMiddleware = createAppListenerMiddleware({ persistLabels })
+  const persistPreferences =
+    options?.persistPreferences ??
+    ((preferences: Partial<AppPreferences>): Promise<unknown> | undefined => {
+      if (typeof window !== 'undefined' && window.api?.saveAppPreferences) {
+        return window.api.saveAppPreferences(preferences)
+      }
+      return undefined
+    })
+
+  const listenerMiddleware = createAppListenerMiddleware({ persistLabels, persistPreferences })
 
   return configureStore({
     reducer: rootReducer,

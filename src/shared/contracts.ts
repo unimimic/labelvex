@@ -23,6 +23,7 @@ export interface FileDetailItem {
   classes: string[]
   relativePath: string
   fileName: string
+  hasLabelFile?: boolean
   corruptedLabel?: boolean
 }
 
@@ -114,6 +115,7 @@ export interface HealthCheckOptions {
   duplicateIouThreshold?: number
   allowedLabels?: string[]
   expectedShapeType?: string
+  ignoreEmptyLabelFiles?: boolean
 }
 
 export interface RunAnalysisHealthCheckRequest {
@@ -203,6 +205,10 @@ export interface SaveSettingResult {
   error?: string
 }
 
+export interface AppPreferences {
+  autoSaveEmptyLabel: boolean
+}
+
 export interface TransferPair {
   src: string
   tar: string
@@ -249,6 +255,7 @@ export interface ExportDatasetResponse {
   labelList?: string[]
   labelCount?: number
   processedFiles?: number
+  emptyLabelFiles?: number
   skippedFiles?: number
   warnings?: string[]
   error?: string
@@ -304,6 +311,8 @@ export interface WindowApi {
   moveImg: (payload: { paths: TransferPair[]; currentDir: string }) => Promise<MoveImagesResponse>
   getSaveSetting: () => Promise<string[]>
   saveSetting: (labels: string[]) => Promise<SaveSettingResult>
+  getAppPreferences: () => Promise<AppPreferences>
+  saveAppPreferences: (preferences: Partial<AppPreferences>) => Promise<SaveSettingResult>
   exportDataset: (options: ExportDatasetRequest) => Promise<ExportDatasetResponse>
   cancelExport: () => Promise<{ canceled: boolean }>
   onExportProgress: (callback: (progress: ExportProgressEvent) => void) => () => void

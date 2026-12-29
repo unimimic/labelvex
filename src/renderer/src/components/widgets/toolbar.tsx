@@ -2,9 +2,11 @@ import { Button } from '@renderer/components/ui/button'
 import { ToggleGroup, ToggleGroupItem } from '@renderer/components/ui/toggle-group'
 import { toggleShowLabelTags } from '@renderer/features/canvas/canvasUiSlice'
 import { setActiveTool } from '@renderer/features/canvas/toolSlice'
+import { toggleAutoSaveEmptyLabel } from '@renderer/features/settings/settingsSlice'
 import { shouldIgnoreGlobalShortcut } from '@renderer/lib/shortcuts'
 import { useAppDispatch, useAppSelector } from '@renderer/store/hooks'
 import {
+  FileCheck2,
   Maximize2,
   MousePointerSquareDashed,
   Pentagon,
@@ -47,6 +49,7 @@ const ToolBarInner = ({ onUndo, onRedo, onFitCanvas }: ToolBarProps): JSX.Elemen
   const dispatch = useAppDispatch()
   const activeTool = useAppSelector((state) => state.tool.activeTool)
   const { canUndo, canRedo, showLabelTags } = useAppSelector((state) => state.canvasUi)
+  const autoSaveEmptyLabel = useAppSelector((state) => state.settings.autoSaveEmptyLabel)
 
   const handleOnValueChange = useCallback(
     (value: string): void => {
@@ -169,6 +172,27 @@ const ToolBarInner = ({ onUndo, onRedo, onFitCanvas }: ToolBarProps): JSX.Elemen
         onClick={() => dispatch(toggleShowLabelTags())}
       >
         <Tag className="h-4 w-4" />
+      </Button>
+
+      <Button
+        type="button"
+        variant={autoSaveEmptyLabel ? 'secondary' : 'ghost'}
+        size="sm"
+        className={`h-8 w-8 p-0 ${
+          autoSaveEmptyLabel
+            ? 'bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/30'
+            : ''
+        }`}
+        aria-label="Toggle auto-save empty label"
+        aria-pressed={autoSaveEmptyLabel}
+        title={
+          autoSaveEmptyLabel
+            ? '自動存空標註：已開啟（切圖時自動為未標註正常圖存為空標註檔）'
+            : '自動存空標註：已關閉（開啟後，切圖時自動為未標註正常圖存為空標註檔）'
+        }
+        onClick={() => dispatch(toggleAutoSaveEmptyLabel())}
+      >
+        <FileCheck2 className="h-4 w-4" />
       </Button>
 
       {onFitCanvas && (

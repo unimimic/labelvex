@@ -79,6 +79,7 @@ export const HealthCheckView: React.FC<HealthCheckViewProps> = ({
   const [maxAspectRatio, setMaxAspectRatio] = useState<number>(15)
   const [expectedShapeType, setExpectedShapeType] = useState<string>('')
   const [checkWhitelist, setCheckWhitelist] = useState<boolean>(true)
+  const [ignoreEmptyLabelFiles, setIgnoreEmptyLabelFiles] = useState<boolean>(true)
 
   const [report, setReport] = useState<AnnotationHealthReport | null>(null)
   const [isChecking, setIsChecking] = useState<boolean>(false)
@@ -114,6 +115,7 @@ export const HealthCheckView: React.FC<HealthCheckViewProps> = ({
           maxAspectRatio,
           duplicateIouThreshold: Math.max(0.1, Math.min(1, duplicateIouPct / 100)),
           expectedShapeType,
+          ignoreEmptyLabelFiles,
           allowedLabels: checkWhitelist ? savedLabels : []
         }
       })
@@ -141,6 +143,7 @@ export const HealthCheckView: React.FC<HealthCheckViewProps> = ({
     duplicateIouPct,
     maxAspectRatio,
     expectedShapeType,
+    ignoreEmptyLabelFiles,
     checkWhitelist,
     savedLabels
   ])
@@ -442,6 +445,14 @@ export const HealthCheckView: React.FC<HealthCheckViewProps> = ({
                 比對設定檔類別白名單
                 <span className="text-muted-foreground ml-1">({savedLabels.length} 類)</span>
               </span>
+            </label>
+
+            <label className="flex items-center gap-1.5 cursor-pointer select-none">
+              <Checkbox
+                checked={ignoreEmptyLabelFiles}
+                onCheckedChange={(checked) => setIgnoreEmptyLabelFiles(checked === true)}
+              />
+              <span>忽略空標註檔（正常影像）</span>
             </label>
           </div>
 

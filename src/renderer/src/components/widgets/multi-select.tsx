@@ -26,6 +26,7 @@ interface MultiSelectProps {
   onSelectFile: (filePath: string) => void
   onAssignTargetDir: (filePath: string) => void
   onClearTargetDir: (filePath: string) => void
+  onReachListEnd?: () => void
 }
 
 const ROW_HEIGHT = 28
@@ -36,7 +37,8 @@ function MultiSelectInner({
   selectedPath,
   onSelectFile,
   onAssignTargetDir,
-  onClearTargetDir
+  onClearTargetDir,
+  onReachListEnd
 }: MultiSelectProps): JSX.Element {
   const dispatch = useAppDispatch()
   const scrollContainerRef = useRef<HTMLDivElement | null>(null)
@@ -54,12 +56,14 @@ function MultiSelectInner({
   const filesRef = useRef(files)
   const selectedIndexRef = useRef(selectedIndex)
   const onSelectFileRef = useRef(onSelectFile)
+  const onReachListEndRef = useRef(onReachListEnd)
 
   useLayoutEffect(() => {
     filesRef.current = files
     selectedIndexRef.current = selectedIndex
     onSelectFileRef.current = onSelectFile
-  }, [files, selectedIndex, onSelectFile])
+    onReachListEndRef.current = onReachListEnd
+  }, [files, selectedIndex, onSelectFile, onReachListEnd])
 
   const rowVirtualizer = useVirtualizer({
     count: files.length,
@@ -87,6 +91,8 @@ function MultiSelectInner({
         selectedIndex === -1 ? 0 : Math.max(0, Math.min(selectedIndex + offset, files.length - 1))
       if (nextIdx !== selectedIndex && files[nextIdx]) {
         onSelectFile(files[nextIdx].path)
+      } else if (offset > 0 && selectedIndex >= 0 && selectedIndex === files.length - 1) {
+        onReachListEndRef.current?.()
       }
       return
     }
@@ -122,6 +128,9 @@ function MultiSelectInner({
           currentIdx === -1 ? 0 : Math.max(0, Math.min(currentIdx + offset, list.length - 1))
 
         if (nextIdx === currentIdx) {
+          if (offset > 0 && currentIdx >= 0 && currentIdx === list.length - 1) {
+            onReachListEndRef.current?.()
+          }
           return
         }
         const nextFile = list[nextIdx]
@@ -209,11 +218,18 @@ function MultiSelectInner({
                 }`}
               >
                 <span className="truncate">{displayLabel}</span>
-                {ele.classes.length > 0 && (
+                {ele.classes.length > 0 ? (
                   <span className="flex-none text-[10px] px-1 rounded bg-primary/15 text-primary">
                     {ele.classes.length}
                   </span>
-                )}
+                ) : ele.hasLabelFile && !ele.corruptedLabel ? (
+                  <span
+                    title="已存空標註檔（正常影像）"
+                    className="flex-none text-[10px] px-1 rounded bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 font-medium"
+                  >
+                    OK
+                  </span>
+                ) : null}
               </div>
             )
           })}

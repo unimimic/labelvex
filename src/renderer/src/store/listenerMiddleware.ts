@@ -15,11 +15,19 @@ import {
   type PathSliceState
 } from '../features/canvas/pathSlice'
 import { setActiveTool } from '../features/canvas/toolSlice'
-import { addLabel, removeLabel, type SettingsState } from '../features/settings/settingsSlice'
+import {
+  addLabel,
+  removeLabel,
+  setAutoSaveEmptyLabel,
+  toggleAutoSaveEmptyLabel,
+  type SettingsState
+} from '../features/settings/settingsSlice'
 import { logRendererEvent } from '../lib/logger'
+import type { AppPreferences } from '@shared/contracts'
 
 export interface ListenerDeps {
   persistLabels: (labels: string[]) => Promise<unknown> | unknown
+  persistPreferences?: (preferences: Partial<AppPreferences>) => Promise<unknown> | unknown
 }
 
 export function createAppListenerMiddleware(
@@ -51,6 +59,29 @@ export function createAppListenerMiddleware(
         await deps.persistLabels(nextLabels)
       } catch (error) {
         logRendererEvent('error', 'SettingsPersistence', 'Failed to persist label settings', error)
+      }
+    }
+  })
+
+  listenerMiddleware.startListening({
+    matcher: isAnyOf(setAutoSaveEmptyLabel, toggleAutoSaveEmptyLabel),
+    effect: async (_action, listenerApi) => {
+      if (!deps.persistPreferences) {
+        return
+      }
+      const prevState = listenerApi.getOriginalState() as { settings: SettingsState }
+      const nextState = listenerApi.getState() as { settings: SettingsState }
+
+      if (prevState.settings.autoSaveEmptyLabel === nextState.settings.autoSaveEmptyLabel) {
+        return
+      }
+
+      try {
+        await deps.persistPreferences({
+          autoSaveEmptyLabel: nextState.settings.autoSaveEmptyLabel
+        })
+      } catch (error) {
+        logRendererEvent('error', 'SettingsPersistence', 'Failed to persist app preferences', error)
       }
     }
   })

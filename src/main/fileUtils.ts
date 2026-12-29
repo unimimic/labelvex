@@ -285,12 +285,14 @@ export async function getFullFileDetailAsync(
 
       let classes: string[] = []
       let warning: string | undefined
+      let hasLabelFile = false
       let corruptedLabel = false
 
       if (labelPath) {
         const labelResult = await safeReadLabelFile(labelPath)
         if (labelResult.exists) {
           if (labelResult.ok && labelResult.data) {
+            hasLabelFile = true
             const uniqueClasses = new Set<string>()
             for (const shape of labelResult.data.shapes) {
               if (shape && typeof shape.label === 'string' && shape.label.length > 0) {
@@ -311,6 +313,7 @@ export async function getFullFileDetailAsync(
           classes,
           relativePath: path.relative(dir, item),
           fileName: parsed.base,
+          hasLabelFile,
           corruptedLabel
         },
         warning

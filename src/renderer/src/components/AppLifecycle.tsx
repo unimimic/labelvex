@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { setExportProgressDetail } from '@renderer/features/export/exportSlice'
-import { initLabelList } from '@renderer/features/settings/settingsSlice'
+import { initAppPreferences, initLabelList } from '@renderer/features/settings/settingsSlice'
 import { setAppUpdateState } from '@renderer/features/update/updateSlice'
 import { runBeforeCloseHooks } from '@renderer/lib/appCloseRegistry'
 import { logRendererEvent } from '@renderer/lib/logger'
@@ -14,6 +14,7 @@ import { useAppDispatch, useAppSelector } from '@renderer/store/hooks'
 export function AppLifecycle(): null {
   const dispatch = useAppDispatch()
   const labelListLoaded = useAppSelector((state) => state.settings.labelListLoaded)
+  const preferencesLoaded = useAppSelector((state) => state.settings.preferencesLoaded)
 
   useEffect(() => {
     if (labelListLoaded) {
@@ -34,6 +35,30 @@ export function AppLifecycle(): null {
       active = false
     }
   }, [dispatch, labelListLoaded])
+
+  useEffect(() => {
+    if (preferencesLoaded) {
+      return
+    }
+    if (typeof window.api?.getAppPreferences !== 'function') {
+      dispatch(initAppPreferences({ autoSaveEmptyLabel: false }))
+      return
+    }
+    let active = true
+    void window.api
+      .getAppPreferences()
+      .then((prefs) => {
+        if (active) {
+          dispatch(initAppPreferences(prefs))
+        }
+      })
+      .catch((err) => {
+        logRendererEvent('warn', 'AppLifecycle', 'Failed to load app preferences', err)
+      })
+    return () => {
+      active = false
+    }
+  }, [dispatch, preferencesLoaded])
 
   useEffect(() => {
     return window.api.onExportProgress((progress) => {

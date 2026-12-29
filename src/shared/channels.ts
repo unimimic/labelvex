@@ -13,6 +13,8 @@ export const IPC_INVOKE_CHANNELS = {
   MOVE_IMG: 'files:moveImg',
   GET_SAVE_SETTING: 'settings:getLabels',
   SAVE_SETTING: 'settings:saveLabels',
+  GET_APP_PREFERENCES: 'settings:getPreferences',
+  SAVE_APP_PREFERENCES: 'settings:savePreferences',
   EXPORT_DATASET: 'dataset:export',
   CANCEL_EXPORT: 'dataset:cancelExport',
   GET_UPDATE_STATE: 'update:getState',

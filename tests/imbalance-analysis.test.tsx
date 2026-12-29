@@ -169,6 +169,8 @@ function createMockApi(overrides?: Partial<WindowApi>): WindowApi {
     })),
     getSaveSetting: vi.fn(async () => []),
     saveSetting: vi.fn(async () => ({ ok: true })),
+    getAppPreferences: vi.fn(async () => ({ autoSaveEmptyLabel: false })),
+    saveAppPreferences: vi.fn(async () => ({ ok: true })),
     exportDataset: vi.fn(async () => ({ success: true })),
     cancelExport: vi.fn(async () => ({ canceled: false })),
     onExportProgress: vi.fn(() => () => undefined),

@@ -91,19 +91,22 @@ export function useAnnotationDocument({
   const dispatch = useAppDispatch()
   const { scope: contextScope } = useContext(PaperContext)
   const showLabelTags = useAppSelector((state) => state.canvasUi.showLabelTags)
+  const autoSaveEmptyLabel = useAppSelector((state) => state.settings.autoSaveEmptyLabel)
   const [preservedShapes, setPreservedShapes] = useState<LabelMeShape[]>([])
 
   const visibleFilesRef = useRef(visibleFiles)
   const selectedFilePathRef = useRef(selectedFilePath)
   const showLabelTagsRef = useRef(showLabelTags)
+  const autoSaveEmptyLabelRef = useRef(autoSaveEmptyLabel)
   const onStatusMessageRef = useRef(onStatusMessage)
 
   useLayoutEffect(() => {
     visibleFilesRef.current = visibleFiles
     selectedFilePathRef.current = selectedFilePath
     showLabelTagsRef.current = showLabelTags
+    autoSaveEmptyLabelRef.current = autoSaveEmptyLabel
     onStatusMessageRef.current = onStatusMessage
-  }, [visibleFiles, selectedFilePath, showLabelTags, onStatusMessage])
+  }, [visibleFiles, selectedFilePath, showLabelTags, autoSaveEmptyLabel, onStatusMessage])
 
   const isDirtyRef = useRef(false)
   const mutationVersionRef = useRef(0)
@@ -171,109 +174,129 @@ export function useAnnotationDocument({
     loadRequestIdRef.current += 1
   }, [])
 
-  const flushSave = useCallback(async (): Promise<boolean> => {
-    if (autoSaveTimerRef.current) {
-      clearTimeout(autoSaveTimerRef.current)
-      autoSaveTimerRef.current = null
-    }
-
-    const prevSave = saveInFlightRef.current
-    const imgPath = currentImgPathRef.current
-    const capturedVersion = mutationVersionRef.current
-
-    if (!imgPath || !isDirtyRef.current) {
-      return prevSave ? await prevSave : true
-    }
-
-    // Snapshot Paper.js annotations synchronously before awaiting any in-flight save,
-    // so route-change unmount cleanup cannot destroy scope.project before serialization.
-    const scope = resolveScope()
-    if (!scope || !scope.project) {
-      return prevSave ? await prevSave : true
-    }
-    const img = scope.project.getItem({ class: paper.Raster }) as paper.Raster | null
-    const labelLayer = scope.project.getItem({
-      class: paper.Layer,
-      name: 'label'
-    }) as paper.Layer | null
-    if (!img || !labelLayer || img.width <= 0 || img.height <= 0) {
-      return prevSave ? await prevSave : true
-    }
-
-    const serialized = serializeLabelDocument(
-      labelLayer.children,
-      imgPath,
-      img,
-      docContextRef.current
-    )
-    if (!serialized) {
-      return prevSave ? await prevSave : true
-    }
-
-    if (
-      !shouldPersistLabelDocument({
-        isDirty: isDirtyRef.current,
-        hasExistingJson: hasExistingLabelRef.current,
-        totalShapes: serialized.totalShapes
-      })
-    ) {
-      if (currentImgPathRef.current === imgPath && mutationVersionRef.current === capturedVersion) {
-        isDirtyRef.current = false
-        dispatch(setCanvasSaveStatus('idle'))
+  const flushSave = useCallback(
+    async (options?: { forceEmpty?: boolean }): Promise<boolean> => {
+      if (autoSaveTimerRef.current) {
+        clearTimeout(autoSaveTimerRef.current)
+        autoSaveTimerRef.current = null
       }
-      return prevSave ? await prevSave : true
-    }
 
-    // Never silently overwrite a corrupted label file unless user explicitly drew new shapes
-    if (corruptedLabelRef.current && serialized.totalShapes === 0) {
-      return prevSave ? await prevSave : true
-    }
+      const prevSave = saveInFlightRef.current
+      const imgPath = currentImgPathRef.current
+      const capturedVersion = mutationVersionRef.current
+      const allowEmptyNewFile = Boolean(options?.forceEmpty)
+      const shouldSaveNewEmpty =
+        allowEmptyNewFile && !hasExistingLabelRef.current && !corruptedLabelRef.current
 
-    dispatch(setCanvasSaveStatus('saving'))
-
-    const savePromise = (async (): Promise<boolean> => {
-      if (prevSave) {
-        try {
-          await prevSave
-        } catch {
-          // Prior save failure was already surfaced
-        }
+      if (!imgPath || (!isDirtyRef.current && !shouldSaveNewEmpty)) {
+        return prevSave ? await prevSave : true
       }
-      const result = await window.api.saveLabel({
-        targetpath: imgPath,
-        data: serialized.jsonText
-      })
-      if (!result.ok) {
-        if (isMountedRef.current) {
-          dispatch(setCanvasSaveStatus('error'))
-          onStatusMessageRef.current({
-            type: 'error',
-            text: `標註存檔失敗：${result.error || '未知錯誤'}`
-          })
-        }
-        return false
+
+      // Snapshot Paper.js annotations synchronously before awaiting any in-flight save,
+      // so route-change unmount cleanup cannot destroy scope.project before serialization.
+      const scope = resolveScope()
+      if (!scope || !scope.project) {
+        return prevSave ? await prevSave : true
       }
-      if (currentImgPathRef.current === imgPath) {
-        if (mutationVersionRef.current === capturedVersion) {
+      const img = scope.project.getItem({ class: paper.Raster }) as paper.Raster | null
+      const labelLayer = scope.project.getItem({
+        class: paper.Layer,
+        name: 'label'
+      }) as paper.Layer | null
+      if (!img || !labelLayer || img.width <= 0 || img.height <= 0) {
+        return prevSave ? await prevSave : true
+      }
+
+      const serialized = serializeLabelDocument(
+        labelLayer.children,
+        imgPath,
+        img,
+        docContextRef.current
+      )
+      if (!serialized) {
+        return prevSave ? await prevSave : true
+      }
+
+      if (
+        !shouldPersistLabelDocument({
+          isDirty: isDirtyRef.current,
+          hasExistingJson: hasExistingLabelRef.current,
+          totalShapes: serialized.totalShapes,
+          allowEmptyNewFile
+        })
+      ) {
+        if (
+          currentImgPathRef.current === imgPath &&
+          mutationVersionRef.current === capturedVersion
+        ) {
           isDirtyRef.current = false
-          dispatch(setCanvasSaveStatus('saved'))
+          dispatch(setCanvasSaveStatus('idle'))
         }
-        hasExistingLabelRef.current = true
-        corruptedLabelRef.current = false
+        return prevSave ? await prevSave : true
       }
-      dispatch(updateFileClasses({ path: imgPath, classes: serialized.classes }))
-      return true
-    })()
 
-    saveInFlightRef.current = savePromise
-    try {
-      return await savePromise
-    } finally {
-      if (saveInFlightRef.current === savePromise) {
-        saveInFlightRef.current = null
+      // Never silently overwrite a corrupted label file unless user explicitly drew new shapes
+      if (corruptedLabelRef.current && serialized.totalShapes === 0) {
+        return prevSave ? await prevSave : true
       }
-    }
-  }, [dispatch, resolveScope])
+
+      dispatch(setCanvasSaveStatus('saving'))
+
+      const savePromise = (async (): Promise<boolean> => {
+        if (prevSave) {
+          try {
+            await prevSave
+          } catch {
+            // Prior save failure was already surfaced
+          }
+        }
+        const result = await window.api.saveLabel({
+          targetpath: imgPath,
+          data: serialized.jsonText
+        })
+        if (!result.ok) {
+          if (isMountedRef.current) {
+            dispatch(setCanvasSaveStatus('error'))
+            onStatusMessageRef.current({
+              type: 'error',
+              text: `標註存檔失敗：${result.error || '未知錯誤'}`
+            })
+          }
+          return false
+        }
+        if (currentImgPathRef.current === imgPath) {
+          if (mutationVersionRef.current === capturedVersion) {
+            isDirtyRef.current = false
+            dispatch(setCanvasSaveStatus('saved'))
+          }
+          hasExistingLabelRef.current = true
+          corruptedLabelRef.current = false
+        }
+        dispatch(
+          updateFileClasses({
+            path: imgPath,
+            classes: serialized.classes,
+            hasLabelFile: true
+          })
+        )
+        return true
+      })()
+
+      saveInFlightRef.current = savePromise
+      try {
+        return await savePromise
+      } finally {
+        if (saveInFlightRef.current === savePromise) {
+          saveInFlightRef.current = null
+        }
+      }
+    },
+    [dispatch, resolveScope]
+  )
+
+  const flushSaveBeforeLeave = useCallback((): Promise<boolean> => {
+    return flushSave({ forceEmpty: autoSaveEmptyLabelRef.current })
+  }, [flushSave])
 
   const loadImageIntoCanvas = useCallback(
     async (nextPath: string): Promise<void> => {
@@ -513,8 +536,14 @@ export function useAnnotationDocument({
         return
       }
 
-      if (isDirtyRef.current || saveInFlightRef.current) {
-        const saved = await flushSave()
+      const shouldAutoSaveEmpty =
+        autoSaveEmptyLabelRef.current &&
+        Boolean(currentImgPathRef.current) &&
+        !hasExistingLabelRef.current &&
+        !corruptedLabelRef.current
+
+      if (isDirtyRef.current || saveInFlightRef.current || shouldAutoSaveEmpty) {
+        const saved = await flushSaveBeforeLeave()
         if (!saved) {
           return
         }
@@ -523,7 +552,7 @@ export function useAnnotationDocument({
       dispatch(setSelectedFilePath(nextPath))
       await loadImageIntoCanvas(nextPath)
     },
-    [dispatch, flushSave, loadImageIntoCanvas]
+    [dispatch, flushSaveBeforeLeave, loadImageIntoCanvas]
   )
 
   const handleSelectFileStable = useCallback(
@@ -532,6 +561,26 @@ export function useAnnotationDocument({
     },
     [handleSelectFile]
   )
+
+  const handleReachListEnd = useCallback((): void => {
+    if (
+      !autoSaveEmptyLabelRef.current ||
+      !currentImgPathRef.current ||
+      hasExistingLabelRef.current ||
+      corruptedLabelRef.current ||
+      isDirtyRef.current
+    ) {
+      return
+    }
+    void flushSave({ forceEmpty: true }).then((ok) => {
+      if (ok && isMountedRef.current) {
+        onStatusMessageRef.current({
+          type: 'info',
+          text: '已是最後一張，已自動存為空標註檔'
+        })
+      }
+    })
+  }, [flushSave])
 
   // Ctrl/Cmd+S manual save and Ctrl/Cmd+Z / Shift+Z / Ctrl+Y undo/redo shortcuts
   useEffect(() => {
@@ -545,7 +594,8 @@ export function useAnnotationDocument({
       const key = e.key.toLowerCase()
       if (key === 's') {
         e.preventDefault()
-        void flushSave().then((ok) => {
+        const wasNewEmptyCandidate = !hasExistingLabelRef.current && !corruptedLabelRef.current
+        void flushSave({ forceEmpty: true }).then((ok) => {
           if (ok && isMountedRef.current && currentImgPathRef.current) {
             if (corruptedLabelRef.current) {
               onStatusMessageRef.current({
@@ -553,7 +603,21 @@ export function useAnnotationDocument({
                 text: '原標註檔已損壞未覆寫，請先繪製新標註或手動修復原檔'
               })
             } else {
-              onStatusMessageRef.current({ type: 'info', text: '標註已存檔' })
+              const scope = resolveScope()
+              const labelLayer = scope?.project?.getItem({
+                class: paper.Layer,
+                name: 'label'
+              }) as paper.Layer | null
+              const hasAnyShapes =
+                Boolean(labelLayer && labelLayer.children.length > 0) ||
+                docContextRef.current.preservedShapes.length > 0
+              onStatusMessageRef.current({
+                type: 'info',
+                text:
+                  wasNewEmptyCandidate && !hasAnyShapes
+                    ? '已存為空標註檔（正常影像）'
+                    : '標註已存檔'
+              })
             }
           }
         })
@@ -573,20 +637,20 @@ export function useAnnotationDocument({
     return () => {
       document.removeEventListener('keydown', handleDocumentShortcuts)
     }
-  }, [flushSave, handleRedo, handleUndo])
+  }, [flushSave, handleRedo, handleUndo, resolveScope])
 
-  // Register flushSave with app-level close coordinator and flush when leaving DetLabel route
+  // Register flushSaveBeforeLeave with app-level close coordinator and flush when leaving DetLabel route
   useEffect(() => {
     isMountedRef.current = true
     const requestIdRef = loadRequestIdRef
-    const unregisterCloseHook = registerBeforeCloseHook(flushSave)
+    const unregisterCloseHook = registerBeforeCloseHook(flushSaveBeforeLeave)
     return () => {
       isMountedRef.current = false
       unregisterCloseHook()
       requestIdRef.current += 1
-      void flushSave()
+      void flushSaveBeforeLeave()
     }
-  }, [flushSave])
+  }, [flushSaveBeforeLeave])
 
   return {
     preservedShapes,
@@ -594,7 +658,7 @@ export function useAnnotationDocument({
     clearCanvasObjects,
     resetActiveDocumentRefs,
     invalidatePendingLoads,
-    flushSave,
+    flushSave: flushSaveBeforeLeave,
     handleCanvasReady,
     handleAnnotationMutated,
     handleUndo,
@@ -602,6 +666,7 @@ export function useAnnotationDocument({
     handleFitCanvas,
     handleRelabelAnnotation,
     handleDeleteAnnotation,
-    handleSelectFileStable
+    handleSelectFileStable,
+    handleReachListEnd
   }
 }

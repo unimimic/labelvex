@@ -23,6 +23,7 @@ export interface ExportDatasetResult {
   canceled?: boolean
   labelList: string[]
   processedFiles: number
+  emptyLabelFiles: number
   skippedFiles: number
   warnings: string[]
   error?: string
@@ -55,6 +56,7 @@ export async function exportDatasetAsync(
         success: false,
         labelList: [],
         processedFiles: 0,
+        emptyLabelFiles: 0,
         skippedFiles: 0,
         warnings: [],
         error: '來源目錄不存在或不是有效的資料夾'
@@ -66,6 +68,7 @@ export async function exportDatasetAsync(
         success: false,
         labelList: [],
         processedFiles: 0,
+        emptyLabelFiles: 0,
         skippedFiles: 0,
         warnings: [],
         error: '匯出目錄不存在或不是有效的資料夾'
@@ -77,6 +80,7 @@ export async function exportDatasetAsync(
         success: false,
         labelList: [],
         processedFiles: 0,
+        emptyLabelFiles: 0,
         skippedFiles: 0,
         warnings: [],
         error: '匯出目錄不可與來源目錄相同或互為子目錄'
@@ -186,6 +190,7 @@ export async function exportDatasetAsync(
         canceled: true,
         labelList: [],
         processedFiles: 0,
+        emptyLabelFiles: 0,
         skippedFiles: 0,
         warnings: splitWarnings,
         error: '已取消匯出'
@@ -204,6 +209,7 @@ export async function exportDatasetAsync(
         success: false,
         labelList: [],
         processedFiles: 0,
+        emptyLabelFiles: 0,
         skippedFiles: totalSkipped,
         warnings: [...allWarnings, ...planWarnings],
         error: `來源目錄僅包含 ${prepared.ignoredNonRectCount} 個非矩形標註（多邊形或旋轉框），目前 YOLO 矩形框格式無法匯出`
@@ -211,6 +217,7 @@ export async function exportDatasetAsync(
     }
 
     let totalProcessedFiles = 0
+    let totalEmptyLabelFiles = 0
     let totalSkippedFiles = 0
     let handledOffset = 0
     const exportedSplits: DataYamlSplits = {}
@@ -238,6 +245,7 @@ export async function exportDatasetAsync(
       })
       handledOffset += plan.entries.length
       totalProcessedFiles += result.processedFiles
+      totalEmptyLabelFiles += result.emptyLabelFiles
       totalSkippedFiles += result.skippedFiles
       allWarnings.push(...result.warnings)
       if (result.processedFiles > 0) {
@@ -256,6 +264,7 @@ export async function exportDatasetAsync(
         canceled: true,
         labelList: [],
         processedFiles: totalProcessedFiles,
+        emptyLabelFiles: totalEmptyLabelFiles,
         skippedFiles: totalSkippedFiles,
         warnings: allWarnings,
         error: '已取消匯出'
@@ -267,6 +276,7 @@ export async function exportDatasetAsync(
         success: false,
         labelList: [],
         processedFiles: 0,
+        emptyLabelFiles: 0,
         skippedFiles: totalSkippedFiles,
         warnings: allWarnings,
         error: '來源目錄中未找到任何可匯出的有效標註檔案與對應圖片'
@@ -285,6 +295,7 @@ export async function exportDatasetAsync(
       success: true,
       labelList: prepared.labelList,
       processedFiles: totalProcessedFiles,
+      emptyLabelFiles: totalEmptyLabelFiles,
       skippedFiles: totalSkippedFiles,
       warnings: allWarnings
     }
@@ -294,6 +305,7 @@ export async function exportDatasetAsync(
       success: false,
       labelList: [],
       processedFiles: 0,
+      emptyLabelFiles: 0,
       skippedFiles: 0,
       warnings: [],
       error: error instanceof Error ? error.message : String(error)
